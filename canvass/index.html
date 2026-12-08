@@ -85,6 +85,12 @@
   .area p { margin:4px 0 0; font-size:14.5px; line-height:1.4; }
   .area .lbl { font-weight:700; }
   .area .avoid { color:var(--err); }
+  .area { padding-right:68px; }
+  .tick { position:absolute; right:12px; top:12px; width:44px; height:44px; border-radius:12px; border:2px solid var(--line); background:#fff; color:#fff; font-size:26px; font-weight:800; line-height:1; padding:0; }
+  .area.done { opacity:.6; box-shadow:none; }
+  .area.done h3 { text-decoration:line-through; }
+  .area.done .tick { background:var(--ok); border-color:var(--ok); }
+  .area.done .num { background:var(--muted); }
   .notes { background:#e9f3fc; border:1.5px solid #bcd9f2; border-radius:14px; padding:14px 16px; margin-bottom:14px; }
   .notes h2 { margin:0 0 8px; font-size:16px; color:var(--navy); }
   .notes p { margin:0 0 8px; font-size:15px; line-height:1.4; }
@@ -127,7 +133,7 @@
         <p><strong>No cold call sign?</strong> Don't call.</p>
         <p><strong>Clean cream-coloured or patchy roof?</strong> Offer coloured sealants. They have already paid for most of the prep work.</p>
       </div>
-      <p class="home-intro">Work these in order. Start at number 1.</p>
+      <p class="home-intro">Work these in order. Start at number 1. Tick the box when an area is finished and it moves to the bottom.</p>
       <div id="areaList"></div>
       <p class="hint" id="areaMsg"></p>
     </div>
@@ -480,6 +486,42 @@
     if (which === 'home') loadAreas();
   }
   var areasLoaded = false;
+  var areas = [];
+  function renderAreas() {
+    var open = areas.filter(function (a) { return !a.completed; });
+    var done = areas.filter(function (a) { return a.completed; });
+    var html = '';
+    open.concat(done).forEach(function (a, i) {
+      var isDone = !!a.completed;
+      html += '<div class="area' + (isDone ? ' done' : (i === 0 ? ' first' : '')) + '">' +
+        '<div class="num">' + (isDone ? '\u2713' : (i + 1)) + '</div>' +
+        '<button type="button" class="tick" data-id="' + esc(a.id) + '" aria-label="' + (isDone ? 'Untick ' : 'Tick ') + esc(a.area) + ' as done">' + (isDone ? '\u2713' : '') + '</button>' +
+        '<h3>' + esc(a.area) + '</h3><p>' + esc(a.streets) + '</p>' +
+        (a.why ? '<p><span class="lbl">Why: </span>' + esc(a.why) + '</p>' : '') +
+        (a.avoid ? '<p class="avoid"><span class="lbl">Careful: </span>' + esc(a.avoid) + '</p>' : '') + '</div>';
+    });
+    $('areaList').innerHTML = html;
+  }
+  $('areaList').addEventListener('click', function (e) {
+    var b = e.target.closest('.tick'); if (!b) return;
+    var id = b.getAttribute('data-id'), a = null;
+    areas.forEach(function (x) { if (x.id === id) a = x; });
+    if (!a) return;
+    var want = !a.completed;
+    a.completed = want; renderAreas();
+    $('areaMsg').textContent = '';
+    fetch('https://hsusrpcutidavgmagkch.supabase.co/functions/v1/canvass-targets', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: load('canvassPin') || '', action: 'set_done', id: id, done: want })
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, body: j }; }); })
+    .then(function (res) {
+      if (res.status === 401) { drop('canvassPin'); location.reload(); return; }
+      if (!(res.body && res.body.ok)) throw new Error('save failed');
+    }).catch(function () {
+      a.completed = !want; renderAreas();
+      $('areaMsg').textContent = 'Could not save that tick. Check your signal and try again.';
+    });
+  });
   function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
   function loadAreas() {
     var pin = load('canvassPin');
@@ -491,15 +533,8 @@
     .then(function (res) {
       if (res.status === 401) { drop('canvassPin'); location.reload(); return; }
       if (!res.body || !res.body.areas) { $('areaMsg').textContent = 'Could not load the list. Check your signal and tap Where to go again.'; return; }
-      var html = '';
-      res.body.areas.forEach(function (a, i) {
-        html += '<div class="area' + (i === 0 ? ' first' : '') + '"><div class="num">' + esc(a.priority) + '</div><h3>' + esc(a.area) + '</h3>' +
-          '<p>' + esc(a.streets) + '</p>' +
-          (a.why ? '<p><span class="lbl">Why: </span>' + esc(a.why) + '</p>' : '') +
-          (a.avoid ? '<p class="avoid"><span class="lbl">Careful: </span>' + esc(a.avoid) + '</p>' : '') + '</div>';
-      });
-      $('areaList').innerHTML = html;
-      $('areaMsg').textContent = '';
+      areas = res.body.areas;
+      renderAreas();
       areasLoaded = true;
     }).catch(function () { $('areaMsg').textContent = 'No signal. Tap Where to go again once you have signal.'; });
   }
