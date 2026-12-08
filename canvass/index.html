@@ -90,6 +90,10 @@
   .notes p { margin:0 0 8px; font-size:15px; line-height:1.4; }
   .notes p:last-child { margin-bottom:0; }
   .home-intro { margin:0 0 14px; font-size:15px; color:var(--muted); }
+  .seg { display:flex; gap:8px; margin-top:4px; }
+  .seg button { flex:1; padding:13px 8px; font-size:16px; font-weight:700; border:1.5px solid var(--line); border-radius:10px; background:#fff; color:var(--muted); }
+  .seg button.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .seg button.on.rent { background:#b45309; border-color:#b45309; }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -156,6 +160,17 @@
           <label for="postcode">Postcode</label>
           <input id="postcode" type="text" autocapitalize="characters" placeholder="CB8 ...">
         </div>
+      </div>
+
+      <label>Is it a rental?</label>
+      <div class="seg" id="rentSeg">
+        <button type="button" id="rentNo" class="on">Owner lives here</button>
+        <button type="button" id="rentYes">Rented</button>
+      </div>
+      <div id="landlordBox" class="hidden">
+        <label for="landlord">Landlord or agent <small>(name, and number or email if they know it)</small></label>
+        <input id="landlord" type="text" autocapitalize="words" placeholder="e.g. Mr Smith, 07..., or the letting agent">
+        <p class="hint">A tenant usually needs the landlord's OK before we quote. Jake can contact the landlord.</p>
       </div>
 
       <label for="notes">Access &amp; notes <small>(how easy is it to get to the roof?)</small></label>
@@ -293,6 +308,18 @@
   });
   $('pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('pinBtn').click(); });
 
+  // Rental toggle
+  var isRental = false;
+  function setRental(v) {
+    isRental = v;
+    $('rentYes').className = v ? 'on rent' : '';
+    $('rentNo').className = v ? '' : 'on';
+    $('landlordBox').classList.toggle('hidden', !v);
+    if (!v) $('landlord').value = '';
+  }
+  $('rentYes').addEventListener('click', function () { setRental(true); });
+  $('rentNo').addEventListener('click', function () { setRental(false); });
+
   // Quick-add chips
   $('chips').addEventListener('click', function (e) {
     if (!e.target.classList.contains('chip')) return;
@@ -358,6 +385,7 @@
     photos.forEach(function (p) { URL.revokeObjectURL(p.url); });
     photos = [];
     renderThumbs();
+    setRental(false);
   }
 
   $('leadForm').addEventListener('submit', function (e) {
@@ -378,6 +406,8 @@
     fd.append('town', $('town').value.trim());
     fd.append('postcode', $('postcode').value.trim());
     fd.append('notes', $('notes').value.trim());
+    fd.append('is_rental', isRental ? 'true' : 'false');
+    fd.append('landlord', isRental ? $('landlord').value.trim() : '');
     photos.forEach(function (p, i) { fd.append('photos', p.blob, 'photo' + (i + 1) + '.jpg'); });
 
     var btn = $('submitBtn');
